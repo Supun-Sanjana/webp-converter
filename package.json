@@ -1,10 +1,10 @@
 {
   "name": "webp-converter",
   "version": "1.0.0",
-  "main": "index.js",
+  "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "start:python": "python app.py",
+    "start:python": "python python/app.py",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],

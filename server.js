@@ -20,12 +20,18 @@ function cleanOldFiles() {
     }
   }
 }
-setInterval(cleanOldFiles, 5 * 60 * 1000);
+if (require.main === module) {
+  setInterval(cleanOldFiles, 5 * 60 * 1000);
+}
 
 // Middleware
-app.use(express.json());
+app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use(express.static(path.join(__dirname, 'public')));
+
+app.get('/favicon.ico', (req, res) => {
+  res.status(204).end();
+});
 
 // Multer memory storage (up to 50MB per file, max 50 files)
 const storage = multer.memoryStorage();
@@ -93,6 +99,7 @@ async function convertToWebP(buffer, options = {}) {
 // API: Convert multiple or single files
 app.post('/api/convert', upload.array('images', 50), async (req, res) => {
   try {
+    cleanOldFiles();
     if (!req.files || req.files.length === 0) {
       return res.status(400).json({ success: false, error: 'No image files uploaded.' });
     }
@@ -138,6 +145,7 @@ app.post('/api/convert', upload.array('images', 50), async (req, res) => {
           convertedSize: conversionResult.newSize,
           convertedDimensions: `${conversionResult.newWidth}x${conversionResult.newHeight}`,
           reductionPercent,
+          dataUrl: `data:image/webp;base64,${conversionResult.buffer.toString('base64')}`,
           downloadUrl: `/api/download/${id}`,
           previewUrl: `/api/preview/${id}`
         });
@@ -218,26 +226,38 @@ app.post('/api/convert-direct', upload.single('image'), async (req, res) => {
 // API: Download multiple files as ZIP archive
 app.post('/api/download-zip', (req, res) => {
   try {
-    const { ids } = req.body;
-    if (!Array.isArray(ids) || ids.length === 0) {
-      return res.status(400).json({ error: 'No file IDs provided.' });
-    }
-
+    const { ids, files } = req.body || {};
     const filesToZip = [];
-    for (const id of ids) {
-      const file = convertedFiles.get(id);
-      if (file) {
-        filesToZip.push(file);
+
+    if (Array.isArray(files) && files.length > 0) {
+      for (const item of files) {
+        if (!item || !item.filename) continue;
+        const raw = item.base64 || (typeof item.dataUrl === 'string' ? item.dataUrl.split(',')[1] : null);
+        if (raw) {
+          filesToZip.push({
+            filename: path.basename(item.filename),
+            buffer: Buffer.from(raw, 'base64')
+          });
+        }
       }
+    } else if (Array.isArray(ids) && ids.length > 0) {
+      for (const id of ids) {
+        const file = convertedFiles.get(id);
+        if (file) {
+          filesToZip.push(file);
+        }
+      }
+    } else {
+      return res.status(400).json({ error: 'No files or file IDs provided.' });
     }
 
     if (filesToZip.length === 0) {
       return res.status(404).json({ error: 'No matching files found to archive.' });
     }
 
-    const archive = archiver('zip', {
-      zlib: { level: 9 }
-    });
+    const archive = typeof archiver === 'function'
+      ? archiver('zip', { zlib: { level: 9 } })
+      : new archiver.ZipArchive({ zlib: { level: 9 } });
 
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader('Content-Disposition', 'attachment; filename="converted-webp-images.zip"');
@@ -277,6 +297,10 @@ app.use((err, req, res, next) => {
   res.status(500).json({ success: false, error: err.message || 'Internal Server Error' });
 });
 
-app.listen(PORT, () => {
-  console.log(`WebP Converter server running at http://localhost:${PORT}`);
-});
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`WebP Converter server running at http://localhost:${PORT}`);
+  });
+}
+
+module.exports = app;
