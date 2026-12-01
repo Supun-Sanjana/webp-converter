@@ -1,7 +1,6 @@
 const express = require('express');
 const multer = require('multer');
 const sharp = require('sharp');
-const archiver = require('archiver');
 const path = require('path');
 const crypto = require('crypto');
 
@@ -224,7 +223,7 @@ app.post('/api/convert-direct', upload.single('image'), async (req, res) => {
 });
 
 // API: Download multiple files as ZIP archive
-app.post('/api/download-zip', (req, res) => {
+app.post('/api/download-zip', async (req, res) => {
   try {
     const { ids, files } = req.body || {};
     const filesToZip = [];
@@ -255,9 +254,11 @@ app.post('/api/download-zip', (req, res) => {
       return res.status(404).json({ error: 'No matching files found to archive.' });
     }
 
-    const archive = typeof archiver === 'function'
-      ? archiver('zip', { zlib: { level: 9 } })
-      : new archiver.ZipArchive({ zlib: { level: 9 } });
+    const archiverMod = await import('archiver');
+    const ZipArchive = archiverMod.ZipArchive || archiverMod.default?.ZipArchive;
+    const archive = ZipArchive
+      ? new ZipArchive({ zlib: { level: 9 } })
+      : archiverMod.default('zip', { zlib: { level: 9 } });
 
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader('Content-Disposition', 'attachment; filename="converted-webp-images.zip"');
