@@ -224,8 +224,10 @@ function updateUI() {
     if (origTotal > 0) {
       const diff = origTotal - newTotal;
       const pct = Math.round((diff / origTotal) * 100);
-      if (diff >= 0) {
+      if (diff > 0) {
         totalSavingsBadge.textContent = `-${pct}% saved (${formatBytes(diff)})`;
+      } else if (diff === 0) {
+        totalSavingsBadge.textContent = `0% (no change)`;
       } else {
         totalSavingsBadge.textContent = `+${Math.abs(pct)}% larger (+${formatBytes(Math.abs(diff))})`;
       }
@@ -292,7 +294,9 @@ function renderFileList() {
       `;
     } else if (item.status === 'converted' && item.convertedData) {
       const c = item.convertedData;
-      const reductionText = c.reductionPercent >= 0 ? `-${c.reductionPercent}%` : `+${Math.abs(c.reductionPercent)}%`;
+      const reductionText = c.reductionPercent > 0
+        ? `-${c.reductionPercent}%`
+        : (c.reductionPercent === 0 ? '0%' : `+${Math.abs(c.reductionPercent)}%`);
       metaRow.innerHTML = `
         <span>${formatBytes(item.size)} &rarr; <strong>${formatBytes(c.convertedSize)}</strong></span>
         <span class="savings-badge">${reductionText}</span>
@@ -638,9 +642,9 @@ function openCompareModal(item) {
   compareWebpInfo.textContent = `${formatBytes(item.convertedData.convertedSize)} (${item.convertedData.convertedDimensions})`;
 
   const pct = item.convertedData.reductionPercent;
-  compareSavingsInfo.textContent = pct >= 0
+  compareSavingsInfo.textContent = pct > 0
     ? `-${pct}% size reduction`
-    : `+${Math.abs(pct)}% larger`;
+    : (pct === 0 ? '0% change' : `+${Math.abs(pct)}% larger`);
 
   // Reset handle position to 50%
   setComparePosition(50);
